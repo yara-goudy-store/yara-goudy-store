@@ -108,8 +108,10 @@ async function more(){
   $('#list').querySelectorAll('[data-x]').forEach(b=>b.onclick=()=>delP(b.dataset.x));
 }
 function rowHtml(p){return `<div class="item ${p.active?'':'off'}"><img src="${esc(p.img)}" alt=""><div class="t">${esc(p.name)}<small>${esc(p.cat)}${p.active?'':' - مخفي'}</small></div><button class="sec" data-e="${p.id}">تعديل</button><button class="del" data-x="${p.id}">حذف</button></div>`}
+const PUB=URL_+'/storage/v1/object/public/product-images/';
+async function rmImg(u){if(u&&u.startsWith(PUB)){try{await api('/storage/v1/object/product-images/'+u.slice(PUB.length),{method:'DELETE'})}catch(e){}}}
 async function delP(id){const p=items.find(x=>x.id==id);if(!confirm('حذف '+p.name+'؟'))return;
-  try{await api('/rest/v1/products?id=eq.'+id,{method:'DELETE'});msg('تم الحذف');await reload()}catch(e){msg(e.message)}}
+  try{await api('/rest/v1/products?id=eq.'+id,{method:'DELETE'});await rmImg(p.img);msg('تم الحذف');await reload()}catch(e){msg(e.message)}}
 $('#s').oninput=()=>{clearTimeout($('#s').t);$('#s').t=setTimeout(()=>{q=$('#s').value.trim();reload().catch(e=>msg(e.message))},350)};
 $('#more').onclick=()=>more().catch(e=>msg(e.message));
 function openForm(p){edit=p||null;newImg=null;$('#ft').textContent=p?'تعديل منتج':'منتج جديد';
@@ -133,7 +135,7 @@ $('#save').onclick=async()=>{
       await api('/storage/v1/object/product-images/'+fn,{method:'POST',body:newImg,headers:{'Content-Type':newImg.type,'x-upsert':'false'}});
       img=URL_+'/storage/v1/object/public/product-images/'+fn}
     const row={name,cat:$('#fc').value,descr:$('#fd').value.trim(),img,active:$('#fa').checked};
-    if(edit)await api('/rest/v1/products?id=eq.'+edit.id,{method:'PATCH',json:row});
+    if(edit){await api('/rest/v1/products?id=eq.'+edit.id,{method:'PATCH',json:row});if(newImg&&edit.img!==img)await rmImg(edit.img)}
     else{row.sort=Math.floor(Date.now()/1000);await api('/rest/v1/products',{method:'POST',json:row})}
     msg('تم الحفظ');$('#form').classList.add('hide');await reload()
   }catch(e){msg(e.message)}finally{$('#save').disabled=false}};
