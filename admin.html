@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>لوحة تحكم يارا وجودى</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,"Segoe UI",Tahoma,sans-serif;background:#fbf4f6;color:#3a2230;font-size:15px}
+header{background:#7b1e3b;color:#fff;padding:12px 16px;display:flex;align-items:center;gap:10px;position:sticky;top:0;z-index:5}
+header h1{font-size:16px;margin:0;flex:1}
+button,.btn{font:inherit;border:0;border-radius:10px;padding:10px 14px;background:#7b1e3b;color:#fff;cursor:pointer}
+button.sec{background:#fff;color:#7b1e3b;border:1px solid #d9b3c0}button.del{background:#b3261e}
+button:disabled{opacity:.5}
+main{max-width:760px;margin:0 auto;padding:14px}
+.card{background:#fff;border-radius:14px;padding:14px;margin-bottom:12px;box-shadow:0 1px 4px #0001}
+input,select,textarea{width:100%;font:inherit;padding:10px;border:1px solid #d9b3c0;border-radius:10px;margin:4px 0 10px;background:#fff}
+label{font-size:13px;color:#7a5565}
+.row{display:flex;gap:8px;align-items:center}.row>*{flex:1}
+.item{display:flex;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid #f0dfe5}
+.item img{width:56px;height:56px;border-radius:10px;object-fit:cover;background:#eee}
+.item .t{flex:1}.item small{color:#8a6b78;display:block}
+.off{opacity:.55}
+#msg{position:fixed;bottom:12px;left:12px;right:12px;background:#222;color:#fff;padding:10px 14px;border-radius:10px;display:none;z-index:9;text-align:center}
+.tabs{display:flex;gap:8px;margin-bottom:12px}.tabs button{flex:1}
+.hide{display:none}
+#prev{max-width:140px;border-radius:10px;display:block;margin:6px 0}
+</style></head><body>
+<header><h1>لوحة تحكم يارا وجودى</h1><button class="sec" id="out" style="display:none">خروج</button></header>
+<main>
+<div id="login" class="card">
+  <h3 style="margin-top:0">دخول صاحبة المتجر</h3>
+  <label>البريد</label><input id="em" type="email" autocomplete="username" dir="ltr">
+  <label>كلمة السر</label><input id="pw" type="password" autocomplete="current-password" dir="ltr">
+  <button id="go" style="width:100%">دخول</button>
+</div>
+<div id="app" class="hide">
+  <div class="tabs"><button id="tP">المنتجات</button><button class="sec" id="tC">الأقسام</button></div>
+  <div id="pP">
+    <div class="row" style="margin-bottom:10px"><input id="s" placeholder="بحث بالاسم" style="margin:0"><button id="add" style="flex:0 0 auto">+ منتج جديد</button></div>
+    <div class="card" id="list"></div>
+    <div style="text-align:center"><button class="sec" id="more">عرض المزيد</button></div>
+  </div>
+  <div id="pC" class="hide"><div class="card" id="clist"></div>
+    <div class="card"><label>قسم جديد</label><div class="row"><input id="nc" style="margin:0"><button id="addc" style="flex:0 0 auto">إضافة</button></div></div></div>
+  <div id="form" class="card hide">
+    <h3 id="ft" style="margin-top:0">منتج</h3>
+    <label>الاسم</label><input id="fn">
+    <label>القسم</label><select id="fc"></select>
+    <label>الوصف</label><textarea id="fd" rows="3"></textarea>
+    <label>الصورة</label><input id="ff" type="file" accept="image/*"><img id="prev" class="hide" alt="">
+    <label><input id="fa" type="checkbox" checked style="width:auto;margin:0 6px"> ظاهر في المتجر</label>
+    <div class="row" style="margin-top:12px"><button id="save">حفظ</button><button class="sec" id="cancel">إلغاء</button></div>
+  </div>
+</div>
+</main><div id="msg"></div>
+<script>
+const URL_='https://tcwjvkfafqjeobkmdgwe.supabase.co',KEY='sb_publishable_XsaHBtx6XlIGCkTVjy8wug_62pDTgdo',PAGE=20;
+const $=s=>document.querySelector(s);
+let sess=JSON.parse(localStorage.getItem('yg_sess')||'null'),cats=[],items=[],off=0,edit=null,newImg=null,q='';
+function msg(t){const m=$('#msg');m.textContent=t;m.style.display='block';clearTimeout(msg.t);msg.t=setTimeout(()=>m.style.display='none',3500)}
+async function tok(grant,body){
+  const r=await fetch(URL_+'/auth/v1/token?grant_type='+grant,{method:'POST',headers:{apikey:KEY,'Content-Type':'application/json'},body:JSON.stringify(body)});
+  const j=await r.json();if(!r.ok)throw new Error(j.error_description||j.msg||'فشل الدخول');
+  sess={access_token:j.access_token,refresh_token:j.refresh_token,exp:Date.now()+(j.expires_in-60)*1000};
+  localStorage.setItem('yg_sess',JSON.stringify(sess));
+}
+async function api(path,opt={}){
+  if(!sess)throw new Error('غير مسجلة');
+  if(Date.now()>sess.exp)await tok('refresh_token',{refresh_token:sess.refresh_token});
+  const h=Object.assign({apikey:KEY,Authorization:'Bearer '+sess.access_token},opt.headers||{});
+  if(opt.json!==undefined){h['Content-Type']='application/json';opt.body=JSON.stringify(opt.json)}
+  const r=await fetch(URL_+path,{method:opt.method||'GET',headers:h,body:opt.body});
+  const t=await r.text();let j=null;try{j=t?JSON.parse(t):null}catch(e){}
+  if(!r.ok)throw new Error((j&&(j.message||j.error))||('خطأ '+r.status));
+  return j;
+}
+function show(){const on=!!sess;$('#login').classList.toggle('hide',on);$('#app').classList.toggle('hide',!on);$('#out').style.display=on?'':'none'}
+$('#go').onclick=async()=>{
+  try{await tok('password',{email:$('#em').value.trim(),password:$('#pw').value});$('#pw').value='';show();await boot()}catch(e){msg(e.message)}
+};
+$('#out').onclick=()=>{sess=null;localStorage.removeItem('yg_sess');show()};
+$('#tP').onclick=()=>{$('#pP').classList.remove('hide');$('#pC').classList.add('hide');$('#tP').classList.remove('sec');$('#tC').classList.add('sec')};
+$('#tC').onclick=()=>{$('#pC').classList.remove('hide');$('#pP').classList.add('hide');$('#tC').classList.remove('sec');$('#tP').classList.add('sec')};
+async function loadCats(){
+  cats=await api('/rest/v1/categories?select=*&order=sort.asc,name.asc');
+  $('#fc').innerHTML=cats.map(c=>`<option>${esc(c.name)}</option>`).join('');
+  $('#clist').innerHTML=cats.map(c=>`<div class="item"><div class="t">${esc(c.name)}</div><button class="sec" data-r="${c.id}">تعديل الاسم</button><button class="del" data-d="${c.id}">حذف</button></div>`).join('')||'لا أقسام';
+  $('#clist').querySelectorAll('[data-r]').forEach(b=>b.onclick=async()=>{
+    const c=cats.find(x=>x.id==b.dataset.r),n=prompt('الاسم الجديد',c.name);if(!n||n.trim()===c.name)return;
+    try{await api('/rest/v1/categories?id=eq.'+c.id,{method:'PATCH',json:{name:n.trim()}});
+      await api('/rest/v1/products?cat=eq.'+encodeURIComponent(c.name),{method:'PATCH',json:{cat:n.trim()}});
+      msg('تم');await loadCats();await reload()}catch(e){msg(e.message)}});
+  $('#clist').querySelectorAll('[data-d]').forEach(b=>b.onclick=async()=>{
+    const c=cats.find(x=>x.id==b.dataset.d);if(!confirm('حذف القسم '+c.name+'؟ (المنتجات داخله لن تُحذف)'))return;
+    try{await api('/rest/v1/categories?id=eq.'+c.id,{method:'DELETE'});msg('تم');await loadCats()}catch(e){msg(e.message)}});
+}
+$('#addc').onclick=async()=>{const n=$('#nc').value.trim();if(!n)return;
+  try{await api('/rest/v1/categories',{method:'POST',json:{name:n,sort:cats.length+1}});$('#nc').value='';msg('تمت الإضافة');await loadCats()}catch(e){msg(e.message)}};
+function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+async function reload(){off=0;items=[];$('#list').innerHTML='';await more()}
+async function more(){
+  let p='/rest/v1/products?select=*&order=sort.desc,created_at.desc&limit='+PAGE+'&offset='+off;
+  if(q)p+='&name=ilike.'+encodeURIComponent('*'+q.replace(/[*,()]/g,' ')+'*');
+  const r=await api(p);off+=r.length;items=items.concat(r);
+  $('#list').insertAdjacentHTML('beforeend',r.map(rowHtml).join(''));
+  $('#more').style.display=r.length<PAGE?'none':'';
+  if(!items.length)$('#list').textContent='لا توجد منتجات';
+  $('#list').querySelectorAll('[data-e]').forEach(b=>b.onclick=()=>openForm(items.find(x=>x.id==b.dataset.e)));
+  $('#list').querySelectorAll('[data-x]').forEach(b=>b.onclick=()=>delP(b.dataset.x));
+}
+function rowHtml(p){return `<div class="item ${p.active?'':'off'}"><img src="${esc(p.img)}" alt=""><div class="t">${esc(p.name)}<small>${esc(p.cat)}${p.active?'':' - مخفي'}</small></div><button class="sec" data-e="${p.id}">تعديل</button><button class="del" data-x="${p.id}">حذف</button></div>`}
+async function delP(id){const p=items.find(x=>x.id==id);if(!confirm('حذف '+p.name+'؟'))return;
+  try{await api('/rest/v1/products?id=eq.'+id,{method:'DELETE'});msg('تم الحذف');await reload()}catch(e){msg(e.message)}}
+$('#s').oninput=()=>{clearTimeout($('#s').t);$('#s').t=setTimeout(()=>{q=$('#s').value.trim();reload().catch(e=>msg(e.message))},350)};
+$('#more').onclick=()=>more().catch(e=>msg(e.message));
+function openForm(p){edit=p||null;newImg=null;$('#ft').textContent=p?'تعديل منتج':'منتج جديد';
+  $('#fn').value=p?p.name:'';$('#fd').value=p?p.descr||'':'';$('#fa').checked=p?p.active:true;$('#ff').value='';
+  if(p)$('#fc').value=p.cat;
+  const im=$('#prev');if(p&&p.img){im.src=p.img;im.classList.remove('hide')}else im.classList.add('hide');
+  $('#form').classList.remove('hide');$('#form').scrollIntoView()}
+$('#add').onclick=()=>openForm(null);$('#cancel').onclick=()=>$('#form').classList.add('hide');
+$('#ff').onchange=async e=>{const f=e.target.files[0];if(!f)return;
+  try{newImg=await compress(f);$('#prev').src=URL.createObjectURL(newImg);$('#prev').classList.remove('hide');msg('الصورة جاهزة ('+Math.round(newImg.size/1024)+' ك.ب)')}catch(er){msg('تعذر قراءة الصورة')}};
+function compress(file){return new Promise((res,rej)=>{const im=new Image();im.onload=()=>{
+  const m=800,s=Math.min(1,m/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=Math.round(im.width*s);c.height=Math.round(im.height*s);
+  c.getContext('2d').drawImage(im,0,0,c.width,c.height);
+  c.toBlob(b=>{if(!b)return rej();if(b.size>350*1024)c.toBlob(b2=>res(b2||b),'image/jpeg',.6);else res(b)},'image/webp',.72)};im.onerror=rej;im.src=URL.createObjectURL(file)})}
+$('#save').onclick=async()=>{
+  const name=$('#fn').value.trim();if(!name){msg('اكتبي اسم المنتج');return}
+  if(!edit&&!newImg){msg('اختاري صورة');return}
+  $('#save').disabled=true;
+  try{let img=edit?edit.img:null;
+    if(newImg){const ext=newImg.type==='image/webp'?'webp':'jpg',fn=Date.now()+'-'+Math.random().toString(36).slice(2,8)+'.'+ext;
+      await api('/storage/v1/object/product-images/'+fn,{method:'POST',body:newImg,headers:{'Content-Type':newImg.type,'x-upsert':'false'}});
+      img=URL_+'/storage/v1/object/public/product-images/'+fn}
+    const row={name,cat:$('#fc').value,descr:$('#fd').value.trim(),img,active:$('#fa').checked};
+    if(edit)await api('/rest/v1/products?id=eq.'+edit.id,{method:'PATCH',json:row});
+    else{row.sort=Math.floor(Date.now()/1000);await api('/rest/v1/products',{method:'POST',json:row})}
+    msg('تم الحفظ');$('#form').classList.add('hide');await reload()
+  }catch(e){msg(e.message)}finally{$('#save').disabled=false}};
+async function boot(){try{await loadCats();await reload()}catch(e){msg(e.message);if(/JWT|غير/.test(e.message)){sess=null;localStorage.removeItem('yg_sess');show()}}}
+show();if(sess)boot();
+</script></body></html>
