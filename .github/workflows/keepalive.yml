@@ -1,0 +1,45 @@
+name: Keep Supabase awake
+
+# Supabase's free plan pauses a project after 7 days without activity, which
+# takes the store's database offline. This pings the store's REST API every
+# 3 days so the project stays active. GitHub Actions is free for this.
+
+on:
+  schedule:
+    - cron: '0 6 */3 * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping the store database
+        run: |
+          code=$(curl -s -o /tmp/out.txt -w '%{http_code}' \
+            -H "apikey: sb_publishable_XsaHBtx6XlIGCkTVjy8wug_62pDTgdo" \
+            'https://tcwjvkfafqjeobkmdgwe.supabase.co/rest/v1/products?select=id&limit=1')
+          echo "HTTP $code"
+          head -c 300 /tmp/out.txt || true
+          echo
+          if [ "$code" != "200" ]; then
+            echo "Supabase did not answer 200. The project may be paused again."
+            exit 1
+          fi
+
+      - name: Check out the repository
+        continue-on-error: true
+        uses: actions/checkout@v4
+
+      - name: Record activity so GitHub keeps this schedule on
+        continue-on-error: true
+        run: |
+          git config user.name keepalive-bot
+          git config user.email actions@users.noreply.github.com
+          git checkout -B keepalive
+          date -u +'%Y-%m-%dT%H:%M:%SZ' > .keepalive
+          git add .keepalive
+          git commit -m "keepalive $(date -u +%F)" || true
+          git push origin keepalive || true
