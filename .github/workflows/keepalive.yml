@@ -1,12 +1,15 @@
 name: Keep Supabase awake
 
-# Supabase's free plan pauses a project after 7 days without activity, which
-# takes the store's database offline. This pings the store's REST API every
-# 3 days so the project stays active. GitHub Actions is free for this.
+# Supabase pauses a free-plan project that sees too little database activity
+# over a week: their docs say "a few user requests to the database each day
+# over the previous week is enough" to keep it from being paused. A ping every
+# 3 days was not enough (the project got a pause warning on 29 Dec 2026), so
+# this now queries the store's REST API every 6 hours. GitHub Actions is free
+# for this public repository.
 
 on:
   schedule:
-    - cron: '0 6 */3 * *'
+    - cron: '23 */6 * * *'
   workflow_dispatch:
 
 permissions:
@@ -16,18 +19,21 @@ jobs:
   ping:
     runs-on: ubuntu-latest
     steps:
-      - name: Ping the store database
+      - name: Query the store database
         run: |
-          code=$(curl -s -o /tmp/out.txt -w '%{http_code}' \
-            -H "apikey: sb_publishable_XsaHBtx6XlIGCkTVjy8wug_62pDTgdo" \
-            'https://tcwjvkfafqjeobkmdgwe.supabase.co/rest/v1/products?select=id&limit=1')
-          echo "HTTP $code"
-          head -c 300 /tmp/out.txt || true
-          echo
-          if [ "$code" != "200" ]; then
-            echo "Supabase did not answer 200. The project may be paused again."
-            exit 1
-          fi
+          for path in "products?select=id&limit=1" "products?select=id&limit=5"; do
+            code=$(curl -s -o /tmp/out.txt -w '%{http_code}' \
+              -H "apikey: sb_publishable_XsaHBtx6XlIGCkTVjy8wug_62pDTgdo" \
+              -H "Authorization: Bearer sb_publishable_XsaHBtx6XlIGCkTVjy8wug_62pDTgdo" \
+              "https://tcwjvkfafqjeobkmdgwe.supabase.co/rest/v1/$path")
+            echo "$path -> HTTP $code"
+            head -c 200 /tmp/out.txt || true
+            echo
+            if [ "$code" != "200" ]; then
+              echo "Supabase did not answer 200. The project may be paused again."
+              exit 1
+            fi
+          done
 
       - name: Check out the repository
         continue-on-error: true
@@ -42,4 +48,4 @@ jobs:
           date -u +'%Y-%m-%dT%H:%M:%SZ' > .keepalive
           git add .keepalive
           git commit -m "keepalive $(date -u +%F)" || true
-          git push origin keepalive || true
+          git push --force origin keepalive || true
